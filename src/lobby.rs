@@ -2,6 +2,7 @@ use crate::game::{packs::Catalog, roster, Game, Scenario};
 use serde_json::{json, Value};
 use std::{
     net::{Ipv4Addr, UdpSocket},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 use tiny_http::Server;
@@ -53,52 +54,94 @@ impl Check {
     }
 }
 
+pub enum TunnelState {
+    None,
+    Connecting(mpsc::Receiver<Result<crate::tunnel::Tunnel, &'static str>>),
+    Ready(crate::tunnel::Tunnel),
+    Failed(&'static str),
+}
 pub struct Room {
     pub server: Server,
     pub token: String,
     origin: String,
-    publish_at: Instant,
-    pub tunnel: Option<crate::tunnel::Tunnel>,
+    publish_at: Option<Instant>,
+    pub tunnel: TunnelState,
     player: Option<String>,
+    rematch_pending: bool,
     check: Check,
+}
+pub fn valid_player_id(player: &str) -> bool {
+    player.len() == 32 && player.bytes().all(|b| b.is_ascii_hexdigit())
 }
 impl Room {
     fn new(address: &str, internet: bool) -> Result<Self, &'static str> {
-        let (server, origin, tunnel) = if internet {
+        let (server, origin, publish_at, tunnel) = if internet {
             let server = Server::http("127.0.0.1:0").map_err(|_| "Guest port unavailable")?;
             let port = server
                 .server_addr()
                 .to_ip()
                 .ok_or("No guest address")?
                 .port();
-            let tunnel = crate::tunnel::Tunnel::open(port)?;
-            (server, tunnel.url.clone(), Some(tunnel))
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::tunnel::Tunnel::open(port));
+            });
+            (server, String::new(), None, TunnelState::Connecting(rx))
         } else {
             let ip =
                 private_ip(address).ok_or("Enter this PC’s private LAN or VPN IPv4 address.")?;
             let server = Server::http((ip, 47821)).map_err(|_| {
                 "Cannot host on that address. Check your network or VPN and try again."
             })?;
-            (server, format!("http://{ip}:47821"), None)
+            (
+                server,
+                format!("http://{ip}:47821"),
+                Some(Instant::now()),
+                TunnelState::None,
+            )
         };
         Ok(Self {
             origin,
-            // An immediate first lookup can cache a negative DNS response for a new hostname.
-            publish_at: Instant::now() + Duration::from_secs(if internet { 8 } else { 0 }),
+            publish_at,
             tunnel,
             server,
             token: format!("{:032x}", rand::random::<u128>()),
             player: None,
+            rematch_pending: false,
             check: Check::default(),
         })
+    }
+    pub fn is_internet(&self) -> bool {
+        !matches!(self.tunnel, TunnelState::None)
+    }
+    fn poll_tunnel(&mut self, now: Instant) {
+        if let TunnelState::Connecting(rx) = &self.tunnel {
+            match rx.try_recv() {
+                Ok(Ok(tunnel)) => {
+                    self.origin = tunnel.url.clone();
+                    // An immediate first lookup can cache a negative DNS response for a new hostname.
+                    self.publish_at = Some(now + Duration::from_secs(8));
+                    self.tunnel = TunnelState::Ready(tunnel);
+                }
+                Ok(Err(err)) => {
+                    self.publish_at = None;
+                    self.tunnel = TunnelState::Failed(err);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.publish_at = None;
+                    self.tunnel = TunnelState::Failed(
+                        "Could not connect to Cloudflare. Check your connection and try again or use LAN.",
+                    );
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
     }
     fn link(&self) -> String {
         format!("{}/#{}", self.origin, self.token)
     }
     pub fn accepts(&self, player: &str) -> bool {
-        player.len() == 32
-            && player.bytes().all(|b| b.is_ascii_hexdigit())
-            && self.player.as_deref().is_none_or(|id| id == player)
+        valid_player_id(player) && self.player.as_deref().is_none_or(|id| id == player)
     }
 }
 pub struct Table {
@@ -170,10 +213,8 @@ impl Table {
                     return Err("Table changed. Try again.");
                 }
                 let room = self.room.as_mut().unwrap();
-                room.check = Check {
-                    deadline: room.player.as_ref().map(|_| now + WINDOW),
-                    ..Check::default()
-                };
+                room.rematch_pending = room.player.is_some();
+                room.check = Check::default();
             } else if action == "host" {
                 self.room = Some(Room::new(
                     data["ip"].as_str().unwrap_or(""),
@@ -207,11 +248,16 @@ impl Table {
             return Err("The ready check has expired");
         }
         let side = usize::from(!host);
-        if !host && room.player.is_none() {
+        if !host && (room.player.is_none() || room.rematch_pending) {
             if action != "join" || !room.accepts(player) {
-                return Err("Join the lobby first");
+                return Err(if room.rematch_pending {
+                    "Accept the rematch first"
+                } else {
+                    "Join the lobby first"
+                });
             }
             room.player = Some(player.to_owned());
+            room.rematch_pending = false;
             room.check.deadline = Some(now + WINDOW);
             return Ok(());
         }
@@ -243,19 +289,39 @@ impl Table {
         Ok(())
     }
     pub fn snapshot(&mut self, host: bool, now: Instant) -> Value {
-        let mut state = json!({"host":host, "shared":self.room.is_some(),"formats":crate::game::FORMATS,"generation":self.generation,
-            "invite":self.room.as_ref().filter(|room|host && now>=room.publish_at).map(Room::link)});
-        if let Some(room) = &self.room {
-            if host && now < room.publish_at {
-                state["publishing"] =
-                    json!((room.publish_at - now).as_millis().div_ceil(1000) as u64);
-            }
+        if let Some(room) = &mut self.room {
+            room.poll_tunnel(now);
         }
-        if let Some(tunnel) = self.room.as_mut().and_then(|room| room.tunnel.as_mut()) {
-            state["internet"] = json!(true);
-            if tunnel.stopped() {
-                state["offline"] = json!(true);
-                state["invite"] = Value::Null
+        let mut state = json!({"host":host, "shared":self.room.is_some(),"formats":crate::game::FORMATS,"generation":self.generation,
+            "invite":self.room.as_ref().filter(|room| host && room.publish_at.is_some_and(|at| now >= at) && !room.origin.is_empty()).map(Room::link)});
+        if let Some(room) = &mut self.room {
+            if host {
+                if let Some(at) = room.publish_at {
+                    if now < at {
+                        state["publishing"] = json!((at - now).as_millis().div_ceil(1000) as u64);
+                    }
+                }
+            }
+            match &mut room.tunnel {
+                TunnelState::None => {}
+                TunnelState::Connecting(_) => {
+                    state["internet"] = json!(true);
+                    state["connecting"] = json!(true);
+                    state["invite"] = Value::Null;
+                }
+                TunnelState::Ready(tunnel) => {
+                    state["internet"] = json!(true);
+                    if tunnel.stopped() {
+                        state["offline"] = json!(true);
+                        state["invite"] = Value::Null;
+                    }
+                }
+                TunnelState::Failed(err) => {
+                    state["internet"] = json!(true);
+                    state["offline"] = json!(true);
+                    state["tunnelError"] = json!(err);
+                    state["invite"] = Value::Null;
+                }
             }
         }
         if host && self.room.is_none() {
@@ -275,6 +341,7 @@ impl Table {
             if let Some(room) = &self.room {
                 state["phase"] = json!("lobby");
                 state["joined"] = json!(room.player.is_some());
+                state["rematchPending"] = json!(room.rematch_pending);
                 state["ready"] = json!(room.check.ready);
                 state["seconds"] = json!(room.check.remaining(now));
                 state["result"] = json!(room.check.result(now));
@@ -327,5 +394,69 @@ mod tests {
         for ip in ["10.0.0.1", "172.16.4.5", "192.168.1.2", "100.64.0.3"] {
             assert!(private_ip(ip).is_some())
         }
+    }
+    #[test]
+    fn rematch_waits_for_guest_acceptance_before_timer() {
+        let now = Instant::now();
+        let ip = default_ip().unwrap_or(Ipv4Addr::new(127, 0, 0, 1));
+        if private_ip(&ip.to_string()).is_none() {
+            return;
+        }
+        let mut table = Table::new(0, true, false);
+        let scenario = json!({
+            "duration": { "mode": "standard", "custom": 10, "scale": true, "sudden": true },
+            "tier": 0, "scene": 0, "layout": 0, "mission": 0, "collection": 0,
+            "weather": { "kind": "clear", "level": 2, "auto": true },
+            "factions": ["", ""],
+            "squads": [[0,0,0,0,0],[0,0,0,0,0]]
+        });
+        let host_req = json!({
+            "action": "host",
+            "internet": false,
+            "ip": ip.to_string(),
+            "scenario": scenario
+        });
+        if table.apply(&host_req.to_string(), true, "", now).is_err() {
+            return;
+        }
+        let guest_id = "0123456789abcdef0123456789abcdef";
+        table
+            .apply(
+                &json!({"action":"join","generation":table.generation}).to_string(),
+                false,
+                guest_id,
+                now,
+            )
+            .unwrap();
+        let ready_host = json!({"action":"ready","generation":table.generation,"ready":true,"id":"","squad":[0,0,0,0,0]});
+        let ready_guest = json!({"action":"ready","generation":table.generation,"ready":true,"id":"","squad":[0,0,0,0,0]});
+        table.apply(&ready_host.to_string(), true, "", now).unwrap();
+        table
+            .apply(&ready_guest.to_string(), false, guest_id, now)
+            .unwrap();
+        let rev = table.game.as_ref().unwrap().rev;
+        let rematch = json!({"action":"rematch","rev":rev,"scenario":scenario});
+        table.apply(&rematch.to_string(), true, "", now).unwrap();
+        let snap = table.snapshot(true, now + Duration::from_secs(120));
+        assert_eq!(snap["rematchPending"], json!(true));
+        assert!(snap["seconds"].is_null());
+        assert!(snap["result"].is_null());
+        // Guest cannot skip acceptance to mark ready directly.
+        let bad_ready = json!({"action":"ready","generation":table.generation,"ready":true,"id":"","squad":[0,0,0,0,0]});
+        assert!(table
+            .apply(&bad_ready.to_string(), false, guest_id, now)
+            .is_err());
+        // Accepting starts the 60s ready check.
+        table
+            .apply(
+                &json!({"action":"join","generation":table.generation}).to_string(),
+                false,
+                guest_id,
+                now,
+            )
+            .unwrap();
+        let snap = table.snapshot(false, now);
+        assert_eq!(snap["rematchPending"], json!(false));
+        assert_eq!(snap["seconds"], json!(60));
     }
 }

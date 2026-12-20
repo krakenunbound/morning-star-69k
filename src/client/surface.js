@@ -2,11 +2,13 @@ import * as T from "three";
 
 // One inch across flats. Find the nearest centre on two offset rectangular lattices.
 export function hexOverlay(width, height, cuts = []) {
+  const count = Math.max(1, cuts.length);
   const mat = new T.ShaderMaterial({
     uniforms: {
       cuts: {
-        value: [0, 1, 2, 3, 4, 5].map(
-          (i) => new T.Vector4(...(cuts[i] ?? [0, 0, -1, -1])),
+        value: Array.from(
+          { length: count },
+          (_, i) => new T.Vector4(...(cuts[i] ?? [0, 0, -1, -1])),
         ),
       },
     },
@@ -17,9 +19,9 @@ export function hexOverlay(width, height, cuts = []) {
     polygonOffsetUnits: -1,
     vertexShader: `varying vec2 p;
  void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 p; uniform vec4 cuts[6];
+    fragmentShader: `varying vec2 p; uniform vec4 cuts[${count}];
  void main(){
- for(int i=0;i<6;i++)if(all(lessThan(abs(vec2(p.x,-p.y)-cuts[i].xy),cuts[i].zw+0.1)))discard;
+ for(int i=0;i<${count};i++)if(all(lessThan(abs(vec2(p.x,-p.y)-cuts[i].xy),cuts[i].zw+0.1)))discard;
  vec2 stride=vec2(1.,1.7320508);
  vec2 a=mod(p+stride*.5,stride)-stride*.5;
  vec2 b=mod(p,stride)-stride*.5;

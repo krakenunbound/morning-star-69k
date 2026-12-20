@@ -247,6 +247,18 @@ export function atmosphere({
     next = 0,
     struck = -100,
     wind = 1;
+  const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+  let reducedMotion = motionQuery.matches;
+  motionQuery.addEventListener?.("change", (e) => {
+    reducedMotion = e.matches;
+  });
+  let softLightning = localStorage.getItem("softLightning") === "true";
+  window.addEventListener("soft-lightning-change", (e) => {
+    softLightning = !!e.detail;
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === "softLightning") softLightning = e.newValue === "true";
+  });
   // Interpolate the whole atmosphere from its *current* state. Interrupting
   // a transition never jumps back to the previous preset.
   let current, from, target, started;
@@ -362,9 +374,7 @@ export function atmosphere({
       Math.min(1, (39 * scaleFactor) / Math.max(1, camera.position.y));
     if (kind === "storm" && t >= next) lightning(t);
     const elapsed = t - struck;
-    const reduce =
-      localStorage.getItem("softLightning") === "true" ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = softLightning || reducedMotion;
     const intensity = reduce ? 0 : Math.exp(-elapsed * 4.8);
     bolt.visible = !reduce && elapsed < 0.58;
     boltMat.opacity = Math.exp(-elapsed * 5);

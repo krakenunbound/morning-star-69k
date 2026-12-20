@@ -82,7 +82,8 @@ export function battleAudio(button, refresh, notify, modal, key) {
     }
   }
   function choose(i) {
-    track = i % playlist.length;
+    if (!playlist.length) return;
+    track = ((i % playlist.length) + playlist.length) % playlist.length;
     localStorage.setItem("track", track);
     const select = document.querySelector("#track");
     if (select) select.value = String(track);
@@ -185,8 +186,10 @@ export function battleAudio(button, refresh, notify, modal, key) {
     node.playbackRate.value = rate;
     gain.gain.value = level;
     stereo.pan.value = pan;
-    if (key === "flyover")
+    if (key === "flyover") {
+      stereo.pan.setValueAtTime(pan, ctx.currentTime);
       stereo.pan.linearRampToValueAtTime(0.94, ctx.currentTime + 7);
+    }
     if (key === "battlefield") {
       node.loop = true;
       bed = node;

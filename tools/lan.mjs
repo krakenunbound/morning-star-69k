@@ -157,6 +157,13 @@ try {
       b.waitForSelector("#clock"),
     ]);
     assert.match(await b.textContent(".lobbyLength"), /5 rounds.*draws/);
+    await b.waitForFunction(
+      () => document.querySelector("#confirm")?.textContent === "Accept rematch",
+    );
+    await b.click("#confirm");
+    await b.waitForFunction(
+      () => document.querySelector("#confirm")?.textContent === "Ready",
+    );
     await a.click("#confirm");
     await Promise.all([
       ...[a, b].map((page) =>

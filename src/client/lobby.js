@@ -2,7 +2,11 @@ import { describeDuration } from "./duration";
 import { packForm, teamNames } from "./packs";
 import { maps, levels } from "./weather";
 import { collections } from "./miniatures";
-const $ = (s) => document.querySelector(s);
+const $ = (s) => document.querySelector(s),
+  esc = (v) =>
+    String(v ?? "").replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
 const zero = () => [0, 0, 0, 0, 0];
 const slots = ["Leader", "Support", "Precision", "Close combat", "Vehicle"];
 function cost(data, picks) {
@@ -54,7 +58,7 @@ export function armySetup(data, game) {
     el.onchange = refresh;
     btn.onclick = () => {
       const modal = $("#editor");
-      modal.innerHTML = `<small>${i ? "ORANGE" : "BLUE"} / ${el.selectedOptions[0].text}</small><h2>Build squad</h2><section></section><div class="launchActions"><button id="discard">Cancel</button><button id="saveSquad">Save squad</button></div>`;
+      modal.innerHTML = `<small>${i ? "ORANGE" : "BLUE"} / ${esc(el.selectedOptions[0].text)}</small><h2>Build squad</h2><section></section><div class="launchActions"><button id="discard">Cancel</button><button id="saveSquad">Save squad</button></div>`;
       let draft;
       builder(modal.querySelector("section"), data, squads[i], (s, ok) => {
         draft = s;
@@ -154,7 +158,8 @@ export function waitRoom(initial, api, modal, enter, missionNames) {
   function paint() {
     const expired = data.result !== null,
       locked = data.ready[side],
-      preview = side === 1 && !data.joined;
+      rematchWait = !!data.rematchPending,
+      preview = side === 1 && (!data.joined || rematchWait);
     const teams = teamNames(data.scenario);
     for (let i = 0; i < 2; i++) {
       const row = $(".seats .t" + i);
@@ -165,8 +170,10 @@ export function waitRoom(initial, api, modal, enter, missionNames) {
       const state = document.createElement("b");
       state.textContent = data.ready[i]
         ? "Ready"
-        : i && !data.joined
-          ? "Open"
+        : i && (!data.joined || rematchWait)
+          ? rematchWait
+            ? "Invited"
+            : "Open"
           : expired
             ? "Timed out"
             : "Choosing";
@@ -187,25 +194,37 @@ export function waitRoom(initial, api, modal, enter, missionNames) {
         : data.result === side
           ? "You win by forfeit. Your opponent ran out of time."
           : "You forfeited. Your opponent was ready when time ran out."
-      : !data.joined
-        ? "The timer starts when the guest joins. An unready player forfeits at zero."
-        : locked
-          ? "Ready. Waiting for your opponent."
-          : "Both players must be ready to start. An unready player forfeits at zero.";
+      : rematchWait
+        ? side
+          ? "The host proposed a rematch. Accept to start the 60s ready check."
+          : "Waiting for your opponent to accept the rematch. Timer starts when they accept."
+        : !data.joined
+          ? "The timer starts when the guest joins. An unready player forfeits at zero."
+          : locked
+            ? "Ready. Waiting for your opponent."
+            : "Both players must be ready to start. An unready player forfeits at zero.";
     faction.disabled = $("#draft").disabled =
       locked || expired || posting || preview;
-    cta.textContent = preview ? "Join lobby" : locked ? "Unready" : "Ready";
+    cta.textContent = preview
+      ? rematchWait
+        ? "Accept rematch"
+        : "Join lobby"
+      : locked
+        ? "Unready"
+        : "Ready";
     cta.hidden = expired;
     cta.disabled = posting || (!preview && !locked && !faction.value && !legal);
     if (initial.host) {
       $("#copy").disabled = !data.invite;
       if (data.invite && $("#invite").value !== data.invite)
         invitation(data.invite);
+      else if (data.connecting) $("#invite").placeholder = "Connecting tunnel…";
       else if (data.publishing)
         $("#invite").placeholder = "Preparing link · " + data.publishing + "s";
       $("#sharing").hidden = data.joined || expired || data.offline === true;
       if (data.offline) {
         $("#launchError").textContent =
+          data.tunnelError ??
           "Internet link closed. End hosting and create a new lobby.";
         cta.disabled = true;
       }
@@ -241,7 +260,7 @@ export function waitRoom(initial, api, modal, enter, missionNames) {
     }
   }
   cta.onclick = () =>
-    side && !data.joined
+    side && (!data.joined || data.rematchPending)
       ? send("join")
       : send("ready", {
           ready: !data.ready[side],

@@ -759,6 +759,31 @@ impl Game {
                 }
             })
     }
+    fn role_slot(role: &str) -> usize {
+        match role {
+            "Commander" | "Marshal" | "Raider" => 0,
+            "Gunner" | "Flamer" | "Bulwark" | "Medic" | "Engineer" | "Signals" => 1,
+            "Marksman" | "Scout" | "Sharpshooter" => 2,
+            "Assault" | "Duelist" | "Sapper" => 3,
+            _ => 4,
+        }
+    }
+    fn preferred_goal(&self, u: &Unit) -> usize {
+        let slot = Self::role_slot(u.role);
+        if self.mission == 2 {
+            match slot {
+                1 | 4 => 1,
+                2 => 2 * u.team,
+                _ => 2 - 2 * u.team,
+            }
+        } else {
+            match slot {
+                1 => 2,
+                2 => 0,
+                _ => 1,
+            }
+        }
+    }
     // One legal action per tick. Higher levels use more information, never bonus dice.
     fn computer_order(&self, level: u8) -> Order {
         let mut order = Order {
@@ -791,20 +816,9 @@ impl Game {
                     .enumerate()
                     .filter(|(_, v)| v.hp > 0 && v.team != u.team)
             };
-            let preferred = if self.mission == 2 {
-                match i % 4 {
-                    1 => 1,
-                    2 => 2 * u.team,
-                    _ => 2 - 2 * u.team,
-                }
-            } else {
-                match i % 4 {
-                    1 => 2,
-                    3 => 0,
-                    _ => 1,
-                }
-            };
-            let hunt = self.rounds == 0 || self.round > self.rounds;
+            let preferred = self.preferred_goal(u);
+            let sudden = self.rounds != 0 && self.round > self.rounds;
+            let hunt = self.rounds == 0;
             let tactical = level >= 2;
             let rank = |p: Point| {
                 if hunt {
@@ -813,7 +827,9 @@ impl Game {
                         .map(|(_, v)| {
                             let distance = dist(p, v.p);
                             if visible(p, v.p, u.range) {
-                                self.size[0] + u.range - distance * 0.1
+                                let assault_bonus =
+                                    if u.role == "Assault" && distance <= 8. { 12. } else { 0. };
+                                self.size[0] + u.range - distance * 0.1 + assault_bonus
                             } else {
                                 -distance
                             }
@@ -821,7 +837,7 @@ impl Game {
                         .fold(f32::NEG_INFINITY, f32::max);
                 }
                 let mut value = -dist(p, self.goals[preferred]).max(1.3);
-                if !tactical {
+                if !tactical && !sudden {
                     return value;
                 }
                 value = self
@@ -831,8 +847,9 @@ impl Game {
                     .map(|(j, &q)| {
                         let d = dist(p, q);
                         let held = self.control[j] == u.team as i8;
+                        let urgency = if sudden { 6. } else { 0. };
                         -d.max(1.5)
-                            + if !held { 4. } else { 0. }
+                            + if !held { 4. + urgency } else { 0. }
                             + if self.mission == 2 && j == preferred {
                                 self.size[0]
                             } else if self.mission == 1 && held && self.hold[j] != 0 {
@@ -842,23 +859,41 @@ impl Game {
                             } else {
                                 0.
                             }
-                            + if d <= 3. { 5. } else { 0. }
+                            + if d <= 3. { 5. + urgency } else { 0. }
                     })
                     .fold(f32::NEG_INFINITY, f32::max);
                 let mut threat = 0.;
                 let mut shot: f32 = 0.;
                 for (_, v) in enemies() {
                     if visible(p, v.p, u.range) && !u.fired {
-                        shot = shot.max(if v.durability() <= 2 { 4. } else { 2.5 });
+                        let bonus = if u.role == "Assault" && dist(p, v.p) <= 8. {
+                            1.2
+                        } else if u.role == "Sapper" && v.mesh == "tank" {
+                            1.4
+                        } else {
+                            0.
+                        };
+                        shot = shot.max((if v.durability() <= 2 { 4. } else { 2.5 }) + bonus);
                     }
                     if level == 3 && visible(p, v.p, v.range) {
-                        threat += v.dice as f32 * 0.32;
+                        threat += v.attack_dice(u) as f32 * 0.32;
                     }
                 }
                 let safe = self.sheltered(u, p);
-                value + shot + if safe { 2.2 } else { 0. } - threat * if safe { 0.45 } else { 1. }
+                let steady = if u.role == "Sharpshooter" && p == u.p && !u.fired {
+                    1.6
+                } else {
+                    0.
+                };
+                value + shot + steady + if safe { 2.2 } else { 0. }
+                    - threat * if safe { 0.45 } else { 1. }
             };
-            if !u.moved && !(hunt && enemies().any(|(_, v)| visible(u.p, v.p, u.range))) {
+            let assault_wants_close = u.role == "Assault"
+                && enemies().any(|(_, v)| visible(u.p, v.p, u.range) && dist(u.p, v.p) > 8.);
+            if !u.moved
+                && (!(hunt && enemies().any(|(_, v)| visible(u.p, v.p, u.range)))
+                    || assault_wants_close)
+            {
                 let here = rank(u.p);
                 let mut best = here + 0.05;
                 let mut dest = None;
@@ -886,6 +921,10 @@ impl Game {
             }
             if !u.fired {
                 for (j, v) in enemies().filter(|(_, v)| visible(u.p, v.p, u.range)) {
+                    let sheltered = u.role != "Flamer" && self.sheltered(v, v.p);
+                    let direct_block = i32::from(sheltered) + i32::from(v.role == "Bulwark");
+                    let dice = u.attack_dice(v);
+                    let expected_hits = dice as f32 * (7 - u.hit) as f32 / 6.;
                     let splash: i32 = self
                         .units
                         .iter()
@@ -894,8 +933,10 @@ impl Game {
                         })
                         .map(|w| if w.team == u.team { -2 } else { 1 })
                         .sum();
-                    let blast =
-                        level > 0 && self.blast[u.team] && splash >= 2 && !self.sheltered(v, v.p);
+                    let blast = level > 0
+                        && self.blast[u.team]
+                        && splash >= 2
+                        && expected_hits > direct_block as f32;
                     let mut score = if level == 0 {
                         rand::random_range(0.0..4.0)
                     } else {
@@ -905,14 +946,17 @@ impl Game {
                         if blast {
                             score += 3.;
                         }
-                        if self.sheltered(v, v.p) {
+                        if sheltered {
                             score -= 2.;
+                        }
+                        if v.role == "Bulwark" {
+                            score -= 1.5;
                         }
                         if self.rounds != 0 && self.goals.iter().any(|&g| dist(v.p, g) <= 3.) {
                             score += 3.;
                         }
                         if level == 3 {
-                            score += u.dice as f32 * 0.5
+                            score += dice as f32 * 0.5
                                 + if v.durability() <= 2 { 4. } else { 0. }
                                 + if v.control() > 1 { 2. } else { 0. };
                         }
@@ -1498,5 +1542,94 @@ mod tests {
         }
         assert_eq!(g.score, [10, 0]);
         assert_eq!(g.winner, Some(0))
+    }
+    #[test]
+    fn ai_symmetric_goals_and_sudden_death_objectives() {
+        for mission in 0..=2 {
+            let g = Game::operation(0, 0, 0, mission);
+            for role in ["Commander", "Gunner", "Marksman", "Assault", "Armor"] {
+                let blue = g.units.iter().find(|u| u.team == 0 && u.role == role).unwrap();
+                let orange = g.units.iter().find(|u| u.team == 1 && u.role == role).unwrap();
+                let expected = if mission == 2 {
+                    2 - g.preferred_goal(blue)
+                } else {
+                    g.preferred_goal(blue)
+                };
+                assert_eq!(
+                    g.preferred_goal(orange),
+                    expected,
+                    "mission {mission} role {role}"
+                );
+            }
+        }
+        // In Sudden Death, an Easy/Medium AI should advance onto an unheld objective
+        // even when far from enemies.
+        let mut g = Game::new();
+        g.walls.clear();
+        g.features.clear();
+        g.ground.clear();
+        g.rounds = 1;
+        g.round = 2; // Sudden Death
+        g.turn = 0;
+        for u in &mut g.units {
+            u.hp = 0;
+        }
+        g.units[0].hp = 4;
+        g.units[0].p = [-5., 0.];
+        g.units[4].hp = 5;
+        g.units[4].p = [13., 0.];
+        let step = g.computer_order(2);
+        assert_eq!(step.action, "move");
+        assert!(dist(step.p, g.goals[1]) < dist(g.units[0].p, g.goals[1]));
+    }
+    #[test]
+    fn ai_respects_flamer_and_bulwark_and_assault_range() {
+        let mut g = Game::landscape(0, 6);
+        g.walls.clear();
+        g.features.clear();
+        // Put a crater under the target unit so non-Flamers take a cover penalty.
+        let [cx, cz, _, _] = g.ground[0].1;
+        for u in &mut g.units {
+            u.hp = 0;
+        }
+        // Flamer ignores cover; test that AI does not skip blast because of cover for Flamer.
+        g.units[1].hp = 3;
+        g.units[1].role = "Flamer";
+        g.units[1].range = 8.;
+        g.units[1].dice = 5;
+        g.units[1].hit = 4;
+        g.units[1].p = [cx - 4., cz];
+        g.units[4].hp = 3;
+        g.units[4].p = [cx, cz];
+        g.units[5].hp = 3;
+        g.units[5].p = [cx + 2., cz];
+        g.units[1].moved = true;
+        let step = g.computer_order(2);
+        assert_eq!(step.action, "blast");
+        assert!(matches!(step.target, 4 | 5));
+
+        // Bulwark blocks 1 direct hit; a 1-die 6+ shot should not waste blast.
+        g.units[1].role = "Gunner";
+        g.units[1].dice = 1;
+        g.units[1].hit = 6;
+        g.units[4].role = "Bulwark";
+        g.units[5].role = "Bulwark";
+        g.units[4].p = [cx, cz];
+        let step = g.computer_order(2);
+        assert_eq!(step.action, "fire");
+
+        // In Annihilation, Assault closes distance when enemy is visible beyond 8".
+        g.rounds = 0;
+        g.units[1].hp = 0;
+        g.units[5].hp = 0;
+        g.units[3].hp = 3;
+        g.units[3].moved = false;
+        g.units[3].fired = false;
+        g.units[3].p = [-10., 0.];
+        g.units[4].role = "Commander";
+        g.units[4].p = [2., 0.];
+        let step = g.computer_order(3);
+        assert_eq!(step.action, "move");
+        assert!(dist(step.p, g.units[4].p) < dist(g.units[3].p, g.units[4].p));
     }
 }

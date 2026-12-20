@@ -40,6 +40,10 @@ import {
   Swords,
 } from "lucide";
 const $ = (s) => document.querySelector(s),
+  esc = (v) =>
+    String(v ?? "").replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    ),
   icons = () =>
     createIcons({
       icons: {
@@ -103,9 +107,9 @@ function toast(message) {
 function modal(title, body) {
   $("article").innerHTML =
     "<small>MORNING STAR 69K &nbsp; / &nbsp; " +
-    maps[g?.scene ?? 0] +
+    esc(maps[g?.scene ?? 0]) +
     "</small><h2>" +
-    title +
+    esc(title) +
     "</h2>" +
     body;
   $("dialog").showModal();
@@ -210,13 +214,15 @@ function receive(data) {
   }
 }
 async function order(action, params = {}) {
-  if (busy) return;
+  if (busy) return false;
   busy = true;
   try {
     const data = await api({ rev: g.rev, unit: id, action, ...params });
     if (!data.game || data.game.rev >= g.rev) receive(data);
+    return true;
   } catch (e) {
     toast(e.message);
+    return false;
   } finally {
     busy = false;
   }
@@ -294,7 +300,7 @@ function render() {
       ? "Sudden Death " + (g.round - g.rounds)
       : "Round " + g.round + " / " + g.rounds;
   $("#score").innerHTML =
-    `<b class="t0">${g.factions[0] ? names[0] : "Marines"} &nbsp; ${tally(0)}</b><div>${clock}<small class="t${t}">${g.winner !== null ? "Complete" : names[t] + " turn"}</small></div><b class="t1">${tally(1)} &nbsp; ${names[1]}</b>`;
+    `<b class="t0">${esc(g.factions[0] ? names[0] : "Marines")} &nbsp; ${tally(0)}</b><div>${esc(clock)}<small class="t${t}">${g.winner !== null ? "Complete" : esc(names[t]) + " turn"}</small></div><b class="t1">${tally(1)} &nbsp; ${esc(names[1])}</b>`;
   $("#score").title = describeDuration(g, options.allowances);
   $("#network").textContent = shared
     ? "1v1"
@@ -348,7 +354,7 @@ function render() {
     '<small class="t' +
     t +
     '">' +
-    names[t] +
+    esc(names[t]) +
     "</small>" +
     g.units
       .map((v, i) =>
@@ -362,15 +368,15 @@ function render() {
             '" ' +
             (!v.hp ? "disabled" : "") +
             ' title="' +
-            v.role +
+            esc(v.role) +
             " · " +
-            v.weapon +
+            esc(v.weapon) +
             '"><i data-lucide="' +
             (t ? "swords" : "shield") +
             '"></i><span>' +
-            v.name +
+            esc(v.name) +
             "<em>" +
-            v.role +
+            esc(v.role) +
             "</em>" +
             "</span><small>" +
             (v.hp
@@ -396,12 +402,12 @@ function render() {
     '<small class="t' +
     u.team +
     '">' +
-    u.role +
+    esc(u.role) +
     " · " +
-    u.weapon +
+    esc(u.weapon) +
     (shelter(g, u, u.p) ? " · COVER" : "") +
     "</small><strong>" +
-    u.name +
+    esc(u.name) +
     "</strong>" +
     defenses(u) +
     "<div>" +
@@ -434,14 +440,16 @@ function render() {
     }[u.role] ?? "") +
     "</div>";
   $("#orders").innerHTML = [
-    ["move", "move", u.moved],
-    ["fire", "crosshair", u.fired],
-    ["blast", "bomb", !g.blast[t] || u.fired],
+    ["move", "move", u.moved, "Move (M)"],
+    ["fire", "crosshair", u.fired, "Fire (A)"],
+    ["blast", "bomb", !g.blast[t] || u.fired, "Blast (B)"],
   ]
     .map(
-      ([a, icon, used]) =>
+      ([a, icon, used, tip]) =>
         '<button data-order="' +
         a +
+        '" title="' +
+        tip +
         '" class="' +
         (a === mode ? "chosen" : "") +
         '" ' +
@@ -526,7 +534,7 @@ $("#link").onclick = () => {
   }
 };
 $("#log").onclick = () =>
-  modal("Battle history", g.log.map((m) => "<p>" + m + "</p>").join(""));
+  modal("Battle history", g.log.map((m) => "<p>" + esc(m) + "</p>").join(""));
 $("#close").onclick = () => $("dialog").close();
 function weatherForm() {
   return (
@@ -582,7 +590,12 @@ $("#conditions").onclick = () => {
   weatherInit();
   const soft = $("#soft");
   soft.checked = localStorage.getItem("softLightning") === "true";
-  soft.onchange = () => localStorage.setItem("softLightning", soft.checked);
+  soft.onchange = () => {
+    localStorage.setItem("softLightning", soft.checked);
+    window.dispatchEvent(
+      new CustomEvent("soft-lightning-change", { detail: soft.checked }),
+    );
+  };
   if (host)
     $("#confirm").onclick = () => {
       const weather = weatherChoice();
@@ -703,9 +716,12 @@ function openSetup(first) {
     try {
       if (!hosting) saveControls();
       if (!first && !hosting) {
-        $("dialog").close();
-        await order("reset", scenario);
-        view.reset();
+        if (await order("reset", scenario)) {
+          $("dialog").close();
+          view.reset();
+        } else {
+          btn.disabled = false;
+        }
         return;
       }
       const internet =
@@ -767,14 +783,53 @@ $("#labels").onclick = () => {
   render();
 };
 addEventListener("keydown", (e) => {
-  if (!view || $("dialog").open) return;
+  if (!view || $("dialog").open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
   if (e.key === "Escape") {
     mode = "";
     render();
+    return;
   }
-  if (!e.repeat && e.key.toLowerCase() === "g") $("#grid").click();
-  if (e.key === "f") view.focus();
-  if (e.key === "h") view.reset();
+  if (!e.repeat && k === "g") $("#grid").click();
+  if (k === "f") view.focus();
+  if (k === "h") view.reset();
+  if (!g) return;
+  if (e.key === "Tab") {
+    const alive = g.units
+      .map((u, i) => (u.team === g.turn && u.hp > 0 ? i : -1))
+      .filter((i) => i >= 0);
+    if (alive.length) {
+      e.preventDefault();
+      const pos = alive.indexOf(id);
+      const next =
+        alive[(pos + (e.shiftKey ? alive.length - 1 : 1)) % alive.length];
+      id = next;
+      mode = "";
+      render();
+    }
+    return;
+  }
+  if (/^[1-5]$/.test(e.key) && !e.repeat) {
+    const alive = g.units
+      .map((u, i) => (u.team === g.turn ? i : -1))
+      .filter((i) => i >= 0);
+    const pickIdx = alive[Number(e.key) - 1];
+    if (pickIdx !== undefined && g.units[pickIdx].hp > 0) {
+      id = pickIdx;
+      mode = "";
+      render();
+    }
+    return;
+  }
+  if (!e.repeat && active()) {
+    const orderKey = { m: "move", a: "fire", b: "blast" }[k];
+    if (orderKey) {
+      const btn = document.querySelector(`[data-order="${orderKey}"]`);
+      if (btn && !btn.disabled) btn.click();
+    } else if (k === "e" && !$("#end").disabled) {
+      $("#end").click();
+    }
+  }
 });
 async function route(data) {
   options = data;

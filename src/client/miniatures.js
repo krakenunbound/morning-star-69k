@@ -144,10 +144,11 @@ function fit(model, name, unit, env) {
  transformed.z-=pose.z*weight;`,
       );
   };
+  const tinted = !unit.team && !unit.packModel && name !== "space_marine_trooper";
   mat.onBeforeCompile = (shader) => {
     deform(shader);
     // Cool the olive human armor while retaining warm metal and hazard paint.
-    if (!unit.team && !unit.packModel && name !== "space_marine_trooper")
+    if (tinted)
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <map_fragment>",
         `#include <map_fragment>
@@ -157,7 +158,7 @@ function fit(model, name, unit, env) {
  diffuseColor.rgb=mix(c,vec3(.36,.88,2.28)*lum,armorMask*.78);`,
       );
   };
-  mat.customProgramCacheKey = () => name;
+  mat.customProgramCacheKey = () => `${name}:${tinted ? "blue" : "raw"}`;
   body.customDepthMaterial = new T.MeshDepthMaterial({
     depthPacking: T.RGBADepthPacking,
   });

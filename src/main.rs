@@ -10,6 +10,12 @@ struct Assets;
 #[derive(rust_embed::RustEmbed)]
 #[folder = "music/"]
 struct Music;
+fn route_path(url: &str) -> &str {
+    url.split(['?', '#'])
+        .next()
+        .unwrap_or("/")
+        .trim_start_matches('/')
+}
 fn main() {
     let lan = std::env::args().any(|a| a == "--lan");
     let server = Server::http("127.0.0.1:47821")
@@ -46,7 +52,7 @@ fn main() {
             } else {
                 break;
             };
-            let path = req.url().trim_start_matches('/');
+            let path = route_path(req.url());
 
             let auth = req
                 .headers()
@@ -69,7 +75,7 @@ fn main() {
             // or bundled assets. Admit the browser before it loads the normal client.
             if !local_request {
                 let room = table.room.as_ref().unwrap();
-                if room.tunnel.is_some() {
+                if room.is_internet() {
                     let cookie = format!("__Host-match={}", room.token);
                     if path == "admit" && guest && req.method() == &Method::Post {
                         let _ = req.respond(
@@ -144,16 +150,30 @@ fn main() {
                     (404, "text/plain", vec![])
                 }
             } else if path == "table" {
-                let result = if !valid {
-                    Err("Open the complete invitation link")
+                const MAX_BODY: u64 = 8192;
+                let (mut status_override, result) = if !valid {
+                    (Some(403), Err("Open the complete invitation link"))
+                } else if guest && !lobby::valid_player_id(&player) {
+                    (
+                        Some(400),
+                        Err("Missing or invalid player session. Reload the invitation link."),
+                    )
                 } else if guest && !table.room.as_ref().unwrap().accepts(&player) {
-                    Err("The opponent seat is already taken. Reopen the link in the browser that joined.")
+                    (
+                        Some(409),
+                        Err("The opponent seat is already taken. Reopen the link in the browser that joined."),
+                    )
                 } else if req.method() == &Method::Post {
                     let mut input = String::new();
-                    let _ = req.as_reader().take(2048).read_to_string(&mut input);
-                    table.apply(&input, host, &player, Instant::now())
+                    match req.as_reader().take(MAX_BODY + 1).read_to_string(&mut input) {
+                        Err(_) => (Some(400), Err("Could not read order payload")),
+                        Ok(_) if input.len() as u64 > MAX_BODY => {
+                            (Some(413), Err("Order payload too large"))
+                        }
+                        Ok(_) => (None, table.apply(&input, host, &player, Instant::now())),
+                    }
                 } else {
-                    Ok(())
+                    (None, Ok(()))
                 };
                 match result {
                     Ok(()) => {
@@ -166,7 +186,7 @@ fn main() {
                         )
                     }
                     Err(e) => (
-                        if valid { 409 } else { 403 },
+                        status_override.take().unwrap_or(409),
                         "text/plain",
                         e.as_bytes().to_vec(),
                     ),
@@ -224,4 +244,15 @@ fn main() {
         return;
     }
     run()
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn strips_query_and_fragment_from_routes() {
+        assert_eq!(super::route_path("/"), "");
+        assert_eq!(super::route_path("/?fbclid=123"), "");
+        assert_eq!(super::route_path("/?a=1#tok"), "");
+        assert_eq!(super::route_path("/table?ts=99"), "table");
+        assert_eq!(super::route_path("/music/0?v=2"), "music/0");
+    }
 }

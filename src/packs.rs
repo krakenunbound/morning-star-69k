@@ -294,7 +294,14 @@ impl Catalog {
         {
             return Err("Faction unavailable. Choose an installed pack.");
         }
-        let squads = request.squads.unwrap_or_default();
+        let mut squads = request.squads.unwrap_or(game.squads);
+        if request.squads.is_none() {
+            for i in 0..2 {
+                if !selection[i].is_empty() {
+                    squads[i] = [0; 5];
+                }
+            }
+        }
         if reset && !(0..2).all(|i| super::roster::valid(&squads[i], &selection[i])) {
             return Err("Choose a legal squad within 100 points.");
         }
@@ -478,5 +485,26 @@ mod tests {
         assert_eq!(game.units[4].name, "Klaw Boss");
         assert_eq!((game.units[4].shield, game.units[4].armor), (1, 1));
         assert!(catalog.media("gears/test.wav").is_none());
+    }
+    #[test]
+    fn reset_without_squads_preserves_custom_squads() {
+        let mut catalog = Catalog::default();
+        let mut game = Game::new();
+        let custom = [[0, 4, 0, 0, 1], [0, 3, 0, 0, 1]];
+        let req: Request = serde_json::from_value(json!({
+            "action": "reset",
+            "rev": game.rev,
+            "squads": custom
+        }))
+        .unwrap();
+        catalog.apply(&mut game, req, true, false).unwrap();
+        assert_eq!(game.squads, custom);
+        assert_eq!(game.units[1].role, "Engineer");
+        let rev = game.rev;
+        catalog
+            .apply(&mut game, reset(rev, "", ""), true, false)
+            .unwrap();
+        assert_eq!(game.squads, custom);
+        assert_eq!(game.units[1].role, "Engineer");
     }
 }

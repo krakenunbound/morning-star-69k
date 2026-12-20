@@ -119,6 +119,11 @@ export async function battlefield(g, onPick) {
     });
   r.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   document.body.prepend(r.domElement);
+  r.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    const toast = document.querySelector("#toast");
+    if (toast) toast.textContent = "Graphics context lost · reload to resume";
+  });
   r.shadowMap.enabled = true;
   r.shadowMap.type = T.PCFShadowMap;
   scene.background = new T.Color(0x283339);
@@ -728,10 +733,11 @@ export async function battlefield(g, onPick) {
     arc = ring(0, 0.045, 0, 1.085, 1.12, 0xffffff, scene, 1.1);
   const zone = ring(0, 0.06, 0, 0.993, 1, colors[0]),
     area = ring(0, 0.06, 0, 3.95, 4, 0xff6335);
-  const line = new T.Line(
-    new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
-    new T.LineBasicMaterial({ color: gold }),
-  );
+  const linePositions = new Float32Array(6);
+  const lineGeo = new T.BufferGeometry();
+  lineGeo.setAttribute("position", new T.BufferAttribute(linePositions, 3));
+  const line = new T.Line(lineGeo, new T.LineBasicMaterial({ color: gold }));
+  line.frustumCulled = false;
   scene.add(line);
   let selected = 0,
     mode = "",
@@ -843,9 +849,21 @@ export async function battlefield(g, onPick) {
     }
   };
   let bursts = [];
+  let popups = [];
+  function spawnPopup(x, y, z, text, cls = "") {
+    const el = document.createElement("div");
+    el.className = "popup " + cls;
+    el.textContent = text;
+    document.querySelector("#markers").append(el);
+    popups.push({
+      el,
+      pos: new T.Vector3(x, y, z),
+      born: performance.now(),
+    });
+  }
   function shoot([a, b, blast, dice]) {
     const shooter = g.units.findIndex(
-      (u) => u.hp && u.p[0] === a[0] && u.p[1] === a[1],
+      (u) => u.p[0] === a[0] && u.p[1] === a[1],
     );
     if (shooter >= 0) {
       const m = minis[shooter];
@@ -889,12 +907,87 @@ export async function battlefield(g, onPick) {
     });
     bursts.push({ beam, flash, sparks, t: performance.now() });
   }
+  function firePreview(attacker, target, isBlast) {
+    const d = Math.hypot(attacker.p[0] - target.p[0], attacker.p[1] - target.p[1]);
+    const bonuses = [];
+    let dice = attacker.dice;
+    if (attacker.role === "Assault" && d <= 8) {
+      dice += 2;
+      bonuses.push("+2 Assault");
+    } else if (attacker.role === "Sharpshooter" && !attacker.moved) {
+      dice += 1;
+      bonuses.push("+1 Steady");
+    } else if (attacker.role === "Sapper" && target.mesh === "tank") {
+      dice += 2;
+      bonuses.push("+2 vs Armor");
+    }
+    const cover = attacker.role !== "Flamer" && !!shelter(g, target, target.p);
+    const guard = target.role === "Bulwark";
+    const blocked = (cover ? 1 : 0) + (guard ? 1 : 0);
+    const p = (7 - attacker.hit) / 6;
+    // Exact expected damage max(0, Binomial(dice, p) - blocked)
+    let exp = 0;
+    const comb = (n, k) => {
+      let r = 1;
+      for (let i = 1; i <= k; i++) r = (r * (n - i + 1)) / i;
+      return r;
+    };
+    for (let k = blocked + 1; k <= dice; k++) {
+      exp += (k - blocked) * comb(dice, k) * p ** k * (1 - p) ** (dice - k);
+    }
+    const notes = [
+      `${dice}D6 · ${attacker.hit}+`,
+      ...bonuses,
+      ...(cover ? ["−1 Cover"] : attacker.role === "Flamer" && shelter(g, target, target.p) ? ["Ignores Cover"] : []),
+      ...(guard ? ["−1 Bulwark"] : []),
+      `~${exp.toFixed(1)} dmg`,
+    ];
+    if (isBlast) {
+      const hitUnits = g.units.filter(
+        (w) =>
+          w.hp > 0 &&
+          w !== target &&
+          Math.hypot(w.p[0] - target.p[0], w.p[1] - target.p[1]) <= 4,
+      );
+      const foes = hitUnits.filter((w) => w.team !== attacker.team).length;
+      const allies = hitUnits.filter((w) => w.team === attacker.team).length;
+      if (foes || allies)
+        notes.push(
+          `Splash: ${foes} foe${foes === 1 ? "" : "s"}` +
+            (allies ? `, ${allies} ally!` : ""),
+        );
+    }
+    return notes.join(" · ");
+  }
   function update(state, id, action, labels = true) {
     selected = id;
     mode = action;
     tags = labels;
+    const prevUnits = g.rev !== state.rev ? g.units : null;
     if (state.rev !== g.rev && state.shot) shoot(state.shot);
     g = state;
+    if (prevUnits && state.log.length > 1) {
+      let anyLoss = false;
+      state.units.forEach((u, i) => {
+        const old = prevUnits[i];
+        if (!old) return;
+        const parts = [];
+        if (u.shield < old.shield) parts.push(`−${old.shield - u.shield} SH`);
+        if (u.armor < old.armor) parts.push(`−${old.armor - u.armor} AR`);
+        if (u.hp < old.hp) parts.push(`−${old.hp - u.hp} HP`);
+        if (parts.length) {
+          anyLoss = true;
+          const y = fieldHeight(g, u, u.p[0], u.p[1]) + (u.mesh === "tank" ? 2.4 : 2.1);
+          spawnPopup(u.p[0], y, u.p[1], parts.join(" "), u.hp === 0 ? "ko" : "dmg");
+        }
+      });
+      if (!anyLoss && state.shot) {
+        const [, to] = state.shot;
+        const log0 = state.log[0] ?? "";
+        const label = log0.includes("Blocked") ? "BLOCKED" : "MISS";
+        spawnPopup(to[0], 2.1, to[1], label, "miss");
+      }
+    }
     const legal = mode === "move" ? g.destinations[selected] : [];
     available.count = legal.length;
     legal.forEach(([x, z], i) =>
@@ -946,8 +1039,10 @@ export async function battlefield(g, onPick) {
     let t = ms * 0.001;
     orbit.target.clamp(new T.Vector3(-X, 0, -Z), new T.Vector3(X, 1.6, Z));
     orbit.update();
-    if (theme && camera.position.y < 1.62) {
-      camera.position.y = 1.62;
+    const minCamY =
+      (land ? land.elevation(camera.position.x, camera.position.z) : 0) + 1.62;
+    if (theme && camera.position.y < minCamY) {
+      camera.position.y = minCamY;
       camera.lookAt(orbit.target);
     }
     updateTrees?.(camera, t, weather.wind);
@@ -983,6 +1078,21 @@ export async function battlefield(g, onPick) {
       }
     }
     bursts = bursts.filter((b) => ms - b.t < 1000);
+    for (const pop of popups) {
+      const age = (ms - pop.born) / 1400;
+      if (age >= 1) {
+        pop.el.remove();
+        continue;
+      }
+      const p = pop.pos.clone();
+      p.y += age * 1.35;
+      p.project(camera);
+      pop.el.hidden = p.z > 1 || p.z < -1;
+      pop.el.style.left = (p.x + 1) * 50 + "%";
+      pop.el.style.top = (1 - p.y) * 50 + "%";
+      pop.el.style.opacity = String(1 - age * age);
+    }
+    popups = popups.filter((pop) => ms - pop.born < 1400);
     minis.forEach(({ o, label, from, goal, start }, i) => {
       if (goal)
         o.position.lerpVectors(
@@ -1032,6 +1142,7 @@ export async function battlefield(g, onPick) {
     }
     halo.position.y = center.y + 0.05;
     arc.position.y = center.y + 0.047;
+    zone.position.y = center.y + 0.06;
     halo.scale.setScalar(u.radius);
     arc.scale.setScalar(u.radius);
     halo.material.color.setHex(colors[u.team]);
@@ -1046,20 +1157,24 @@ export async function battlefield(g, onPick) {
       if (p) {
         const moving = mode === "move";
         if (moving) p = cell(p);
+        const py = moving
+          ? fieldHeight(g, u, p.x, p.z)
+          : id >= 0
+            ? minis[id].o.position.y
+            : 0;
         const valid = moving && reachable(p);
         if (moving) {
           cursor.visible = true;
-          cursor.position.copy(p).setY(0.16);
+          cursor.position.set(p.x, py + 0.16, p.z);
           cursor.children.forEach((o) =>
             o.material.color.setHex(valid ? 0x54edff : 0xff4a32),
           );
         }
         line.visible = true;
-        line.geometry.setFromPoints([
-          center.clone().setY(0.38),
-          p.clone().setY(0.38),
-        ]);
-        line.frustumCulled = false;
+        const posAttr = line.geometry.attributes.position;
+        posAttr.setXYZ(0, center.x, center.y + 0.38, center.z);
+        posAttr.setXYZ(1, p.x, py + 0.38, p.z);
+        posAttr.needsUpdate = true;
         let d = Math.hypot(center.x - p.x, center.z - p.z);
         line.material.color.setHex(
           moving
@@ -1072,14 +1187,23 @@ export async function battlefield(g, onPick) {
         );
         if (mode === "blast") {
           area.visible = true;
-          area.position.set(p.x, 0.08, p.z);
+          area.position.set(p.x, py + 0.08, p.z);
         }
+        const targetUnit =
+          !moving && id >= 0 && g.units[id].team !== g.turn && g.units[id].hp > 0
+            ? g.units[id]
+            : null;
         document.querySelector("#distance").textContent =
           d.toFixed(1) +
           "″" +
           (moving ? (valid ? " · Clear" : " · Unavailable") : "") +
           (moving && valid && shelter(g, u, [p.x, p.z])
             ? " · " + shelter(g, u, [p.x, p.z]) + " cover"
+            : "") +
+          (targetUnit
+            ? g.sight[selected][id]
+              ? " · " + firePreview(u, targetUnit, mode === "blast")
+              : " · Blocked / Out of range"
             : "");
       }
     }
