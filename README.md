@@ -10,7 +10,9 @@ An unofficial standalone Windows prototype using original skirmish rules and the
 | --- | --- |
 | ![Floating damage popup and shield pips](previews/Combat%20Popup.jpg) | ![New battle setup screen](previews/Setup.jpg) |
 
-## Version 0.12.0
+## Version 0.13.0
+
+Added **WASD / Arrow key camera panning** (hold **Shift** for faster movement), tactical fire previews with expected damage and splash counts, floating combat popups, unit/order hotkeys, AI role/Sudden Death/ability fixes, non-blocking internet tunnel startup, and explicit guest **Accept rematch** consent before the ready-check timer starts.
 
 Open **Morning Star 69K.exe** to create a battle. Choose the scenario, miniatures, weather and squads before any battlefield loads. **Local play** offers solo, hotseat and spectator modes. **Host 1v1** opens a lobby for a friend. The circular arrow in battle creates a new engagement.
 
@@ -120,9 +122,9 @@ Open **Morning Star 69K.exe**. Keep its console open. Closing the application en
 
 - The default puts you in charge of the Marines against Medium Orks. Use the radio icon to switch commanders during a local match.
 - For two devices, see [Internet play](#internet-play) for internet and private network hosting.
-- Drag to orbit, right-drag to pan, scroll to zoom. F inspects your miniature and H resets. The right toolbar includes overhead view and marker controls.
+- **WASD / Arrow keys** (hold **Shift** for faster movement) pan across the battlefield. Drag to orbit, right-drag to pan, scroll to zoom. F inspects your miniature and H resets. The right toolbar includes overhead view and marker controls.
 - Select Vanguard, click Fire, then hover or click Klaw Boss. The target line previews dice, hit threshold, modifiers, expected damage and splash hits; impacts pop floating damage numbers and the history shows the roll. Choose Move and click a clear point toward B. Each model gets one move and one attack in either order. The two roster dots show remaining actions. End Turn passes control.
-- Hotkeys: **Tab / Shift+Tab** or **1–5** select friendly units, **M** Move, **A** Fire, **B** Blast, **E** End turn, **G** hex grid, **F** inspect miniature, **H** reset camera, **Esc** cancel order.
+- Hotkeys: **Tab / Shift+Tab** or **1–5** select friendly units, **M** Move, **Q** Fire, **B** Blast, **E** End turn, **G** hex grid, **F** inspect miniature, **H** reset camera, **Esc** cancel order.
 - The question mark explains victory and splash damage. Click the scroll to review the last 30 actions. The circular arrow offers a confirmed restart.
 
 ## Rules and scope

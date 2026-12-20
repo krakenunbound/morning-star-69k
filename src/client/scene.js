@@ -739,6 +739,48 @@ export async function battlefield(g, onPick) {
   const line = new T.Line(lineGeo, new T.LineBasicMaterial({ color: gold }));
   line.frustumCulled = false;
   scene.add(line);
+  const heldKeys = new Set();
+  const clearKeys = () => heldKeys.clear();
+  addEventListener("keydown", (e) => {
+    const tag = document.activeElement?.tagName;
+    if (
+      document.querySelector("dialog")?.open ||
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    )
+      return;
+    const k = e.key.toLowerCase();
+    if (
+      [
+        "w",
+        "a",
+        "s",
+        "d",
+        "arrowup",
+        "arrowdown",
+        "arrowleft",
+        "arrowright",
+        "shift",
+      ].includes(k)
+    ) {
+      if (k.startsWith("arrow")) e.preventDefault();
+      heldKeys.add(k);
+    }
+  });
+  addEventListener("keyup", (e) => heldKeys.delete(e.key.toLowerCase()));
+  addEventListener("blur", clearKeys);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearKeys();
+  });
+  const camFwd = new T.Vector3(),
+    camRight = new T.Vector3(),
+    panVec = new T.Vector3(),
+    worldUp = new T.Vector3(0, 1, 0);
+  let lastFrameMs;
   let selected = 0,
     mode = "",
     pointer,
@@ -1037,6 +1079,42 @@ export async function battlefield(g, onPick) {
   }
   function frame(ms) {
     let t = ms * 0.001;
+    const dt =
+      lastFrameMs === undefined
+        ? 0
+        : Math.min(0.05, Math.max(0, (ms - lastFrameMs) * 0.001));
+    lastFrameMs = ms;
+    const fwdIn =
+      (heldKeys.has("w") || heldKeys.has("arrowup") ? 1 : 0) -
+      (heldKeys.has("s") || heldKeys.has("arrowdown") ? 1 : 0);
+    const sideIn =
+      (heldKeys.has("d") || heldKeys.has("arrowright") ? 1 : 0) -
+      (heldKeys.has("a") || heldKeys.has("arrowleft") ? 1 : 0);
+    if ((fwdIn || sideIn) && dt > 0 && !document.querySelector("dialog")?.open) {
+      camera.getWorldDirection(camFwd);
+      camFwd.y = 0;
+      if (camFwd.lengthSq() < 1e-4) {
+        camFwd.copy(camera.up);
+        camFwd.y = 0;
+      }
+      if (camFwd.lengthSq() < 1e-4) camFwd.set(0, 0, -1);
+      camFwd.normalize();
+      camRight.crossVectors(camFwd, worldUp).normalize();
+      panVec
+        .set(0, 0, 0)
+        .addScaledVector(camFwd, fwdIn)
+        .addScaledVector(camRight, sideIn)
+        .normalize();
+      const speed =
+        Math.max(6, camera.position.distanceTo(orbit.target) * 0.95) *
+        (heldKeys.has("shift") ? 2 : 1);
+      const prevX = orbit.target.x,
+        prevZ = orbit.target.z;
+      orbit.target.x = T.MathUtils.clamp(prevX + panVec.x * speed * dt, -X, X);
+      orbit.target.z = T.MathUtils.clamp(prevZ + panVec.z * speed * dt, -Z, Z);
+      camera.position.x += orbit.target.x - prevX;
+      camera.position.z += orbit.target.z - prevZ;
+    }
     orbit.target.clamp(new T.Vector3(-X, 0, -Z), new T.Vector3(X, 1.6, Z));
     orbit.update();
     const minCamY =

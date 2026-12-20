@@ -441,7 +441,7 @@ function render() {
     "</div>";
   $("#orders").innerHTML = [
     ["move", "move", u.moved, "Move (M)"],
-    ["fire", "crosshair", u.fired, "Fire (A)"],
+    ["fire", "crosshair", u.fired, "Fire (Q)"],
     ["blast", "bomb", !g.blast[t] || u.fired, "Blast (B)"],
   ]
     .map(
@@ -486,7 +486,7 @@ function render() {
             : names[t] + " · " + command.label(t) + " CPU"
           : "Waiting for " + names[t]
         : "Battle complete"
-      : "Drag to orbit &nbsp; · &nbsp; Right drag to pan &nbsp; · &nbsp; Scroll to zoom";
+      : "WASD / Arrows pan &nbsp; · &nbsp; Drag orbit &nbsp; · &nbsp; Scroll zoom";
   icons();
   view.update(g, id, mode, labels);
 }
@@ -497,8 +497,8 @@ $("#help").onclick = () =>
 <h3>Squad and defenses</h3><p>Five models share 100 points. Choose a preset or trade vehicle strength for specialists. Shields absorb damage first, then armor, then health. Each filled pip absorbs one point. Support bonuses apply once when you deploy and last the battle. Select a model to inspect its defenses and ability.</p><h3>Issue orders</h3><p>Select a friendly miniature. Each can move once and attack once per turn in either order. The two roster dots show remaining movement and fire. End turn passes control and forfeits unused actions.</p>
 <p>Move in a straight line clear of bases and structures. Your weapon profile shows dice and the minimum roll for one damage. Commanders count twice on relays. Marksmen hit on 3+, gunners and vehicles roll four dice, and assault troops roll five within 8″. Infantry in a crater cancel one direct hit. Steel traps stop vehicles. Cross the Amber Vault river on bridges. A solid structure across the centre line blocks the shot. Models do not block shots.</p>
 <p>Blast replaces one attack per side per battle. On a hit it also deals one damage to every other model within 4″ of the target with a clear line, including allies.</p>
-<p>New Battle offers five miniature sets. The appearance of a weapon or vehicle can vary by set. Use the unit panel for its combat profile.</p><h3>Camera</h3><p>Drag to orbit, right drag to pan, scroll to zoom. F inspects the selected miniature. H resets the view. G toggles a 1″ hex grid and all moves snap to hex centers, even with the lines hidden. Esc cancels an order.</p>
-<p>Sound effects by ElevenLabs · elevenlabs.io. Use the speaker to mute all sound. Open the mixer for tracks and volume.</p><small>Original skirmish rules · Prototype 0.12.0</small>`,
+<p>New Battle offers five miniature sets. The appearance of a weapon or vehicle can vary by set. Use the unit panel for its combat profile.</p><h3>Camera</h3><p>Use WASD or Arrow keys (hold Shift to move faster) to move across the board. Drag to orbit, right drag to pan, scroll to zoom. F inspects the selected miniature. H resets the view. G toggles a 1″ hex grid and all moves snap to hex centers, even with the lines hidden. Tab or 1–5 selects units; M Move, Q Fire, B Blast, E End turn. Esc cancels an order.</p>
+<p>Sound effects by ElevenLabs · elevenlabs.io. Use the speaker to mute all sound. Open the mixer for tracks and volume.</p><small>Original skirmish rules · Prototype 0.13.0</small>`,
   );
 $("#link").onclick = () => {
   modal(
@@ -822,7 +822,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (!e.repeat && active()) {
-    const orderKey = { m: "move", a: "fire", b: "blast" }[k];
+    const orderKey = { m: "move", q: "fire", b: "blast" }[k];
     if (orderKey) {
       const btn = document.querySelector(`[data-order="${orderKey}"]`);
       if (btn && !btn.disabled) btn.click();
