@@ -1,0 +1,18 @@
+Morning Star 69K miniature collections, adapted from the supplied Orks_vs_Humans GLBs.
+Game copies have simplified geometry and compressed textures. Scale, placement,
+team colour and movement are applied in the renderer. Source credits follow.
+
+UniForge, PLASMA ORKS Boyzs 001, CC BY-SA
+https://www.thingiverse.com/thing:7345971
+plasma_ork and ork_cyber_boy adaptations retain CC BY-SA.
+
+KolonelCrack, Ultra Hulky Mega Ork Nob, CC BY
+https://www.thingiverse.com/thing:4378737
+nob_double_klaw and ork_mega_nob
+
+karskin, Ork big trakkk and Scrapt Tank (Orks), CC BY-NC
+https://www.thingiverse.com/thing:5394430
+https://www.thingiverse.com/thing:4973645
+ork_big_trakkk and ork_scrap_tank. Noncommercial use only.
+
+Based on supplied asset notes. Review source licences before distribution.

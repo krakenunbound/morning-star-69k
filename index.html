@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Morning Star 69K • Create battle</title>
+  </head>
+  <body class="launching">
+    <div id="markers"></div>
+    <header>
+      <section class="brand">
+        <img src="/morning-star.png" width="56" height="56" alt="" />
+        <strong>MORNING STAR <em>69K</em></strong>
+      </section>
+      <section id="score"></section>
+      <nav>
+        <button id="pause" hidden>Pause</button
+        ><button id="link" title="Table connection">
+          <i data-lucide="radio"></i><span id="network">Local</span></button
+        ><button
+          id="mixer"
+          title="Soundtrack and volume"
+          aria-label="Soundtrack and volume"
+        >
+          <i data-lucide="sliders-horizontal"></i></button
+        ><button id="audio" title="Toggle ambience and sound effects">
+          <i data-lucide="volume-x"></i></button
+        ><button id="help" title="Field guide">
+          <i data-lucide="circle-help"></i></button
+        ><button id="restart" title="New battle">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </nav>
+    </header>
+    <aside>
+      <small>OPERATION &nbsp; / &nbsp; 01</small>
+      <h1>CINDER REACH</h1>
+      <div class="muted">Secure the three relays</div>
+      <button id="conditions">
+        <i data-lucide="cloud-sun"></i><span>Weather</span>
+      </button>
+      <small id="missionName"></small>
+      <div id="relays"></div>
+      <div id="force"></div>
+    </aside>
+    <div class="camera">
+      <button id="home" title="Reset camera (H)">
+        <i data-lucide="house"></i></button
+      ><button id="top" title="Overhead"><i data-lucide="map"></i></button
+      ><button id="focus" title="Inspect miniature (F)">
+        <i data-lucide="scan"></i></button
+      ><button
+        id="grid"
+        title="Hex grid (G)"
+        aria-label="Hex grid"
+        aria-pressed="false"
+      >
+        <i data-lucide="hexagon"></i></button
+      ><button id="labels" title="Toggle markers">
+        <i data-lucide="tags"></i>
+      </button>
+    </div>
+    <div id="hint"></div>
+    <div id="toast">Opening command…</div>
+    <footer>
+      <div id="model"></div>
+      <div id="orders"></div>
+      <button id="log" title="Battle history">
+        <i data-lucide="scroll-text"></i><span></span></button
+      ><button id="end">End turn <i data-lucide="chevrons-right"></i></button>
+    </footer>
+    <dialog>
+      <button id="close">×</button>
+      <article></article>
+    </dialog>
+    <dialog id="editor"></dialog>
+    <script type="module" src="/src/client/main.js"></script>
+  </body>
+</html>

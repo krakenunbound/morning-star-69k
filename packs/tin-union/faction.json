@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Tin Union",
+  "units": [
+    { "name": "Foreman IX", "role": "Commander", "weapon": "Arc welder", "hp": 5, "speed": 5, "range": 16, "dice": 3, "hit": 4, "model": "foreman.glb", "shot": "arc.wav" },
+    { "name": "Punch Clock", "role": "Assault", "weapon": "Rivet gun", "hp": 4, "speed": 6, "range": 12, "dice": 3, "hit": 4, "shot": "arc.wav" },
+    { "name": "Surveyor", "role": "Marksman", "weapon": "Survey laser", "hp": 2, "speed": 7, "range": 24, "dice": 3, "hit": 3, "shot": "arc.wav" },
+    { "name": "Double Shift", "role": "Gunner", "weapon": "Twin drivers", "hp": 3, "speed": 6, "range": 16, "dice": 4, "hit": 4 },
+    { "name": "Overtime", "role": "Armor", "weapon": "Pile driver", "hp": 9, "speed": 6, "range": 21, "dice": 4, "hit": 4 }
+  ]
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Morning Star 69K · Invitation</title>
+<style>
+  body {
+    background: #10191f;
+    color: #ffbe62;
+    text-align: center;
+    padding: 20vh 5vw;
+    font: 18px system-ui;
+  }
+  p {
+    color: #d0dce2;
+  }
+</style>
+<h1>Morning Star 69K</h1>
+<p>Checking your invitation…</p>
+<script>
+  (async () => {
+    const key = location.hash.slice(1);
+    const message = document.querySelector("p");
+    if (/^[a-f0-9]{32}$/.test(key)) {
+      try {
+        const response = await fetch("/admit", {
+          method: "POST",
+          headers: { "X-Table": key },
+          redirect: "error",
+        });
+        if (response.ok) {
+          if ((await fetch("/admit")).ok) {
+            location.reload();
+            return;
+          }
+          message.textContent =
+            "Please allow cookies for this match, then reload.";
+          return;
+        }
+      } catch {
+        message.textContent = "Host unavailable. Reload to reconnect.";
+        return;
+      }
+    }
+    message.textContent = "Open the complete invitation link from the host.";
+  })();
+</script>

@@ -1,0 +1,7 @@
+/work/
+/dist/
+/gen/
+/node_modules/
+/target/
+*.exe
+/source-assets/
