@@ -1,0 +1,42 @@
+MIT License
+
+Copyright (c) 2026 krakenunbound
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Third-Party Assets Notice
+
+The MIT License above applies to the original source code, build scripts, and
+documentation of Morning Star 69K. Third-party assets included in this
+repository are NOT covered by the MIT License and remain subject to their
+respective licenses, attributions, and terms:
+
+- 3D miniatures in public/miniatures/ and public/*.glb (including CC BY,
+  CC BY-SA, and CC BY-NC adaptations): see public/miniatures/CREDITS.txt
+  and README.md#model-credits.
+- Sound effects and field radio audio in effects/: see effects/SOURCES.md
+  (ElevenLabs Sound Effects library and generated voice clips).
+- Soundtrack files in music/: bundled separately and excluded from the MIT
+  grant. Confirm rights before redistributing outside this repository.
+- Fonts (Barlow, Barlow Condensed, IBM Plex Mono) and Lucide icons are
+  installed via npm under their respective open-source licenses.
+
+See ASSETS.md for the full asset inventory and restrictions.

@@ -2,7 +2,13 @@
 
 An unofficial standalone Windows prototype using original skirmish rules and the supplied miniatures. Requires WebView2 and WebGL 2. No Maelstrom installation or online service is required.
 
-[Asset inventory and rebuild guide](ASSETS.md) · [Player guide](#play) · [Development](#development) · [Screenshots and radio preview](previews/)
+[Asset inventory and rebuild guide](ASSETS.md) · [Player guide](#play) · [Development](#development) · [Screenshots and radio preview](previews/) · [License](#license)
+
+![Tactical fire preview in Cinder Reach](previews/Fire%20Preview.jpg)
+
+| Combat feedback & popups | Battle setup |
+| --- | --- |
+| ![Floating damage popup and shield pips](previews/Combat%20Popup.jpg) | ![New battle setup screen](previews/Setup.jpg) |
 
 ## Version 0.12.0
 
@@ -115,7 +121,8 @@ Open **Morning Star 69K.exe**. Keep its console open. Closing the application en
 - The default puts you in charge of the Marines against Medium Orks. Use the radio icon to switch commanders during a local match.
 - For two devices, see [Internet play](#internet-play) for internet and private network hosting.
 - Drag to orbit, right-drag to pan, scroll to zoom. F inspects your miniature and H resets. The right toolbar includes overhead view and marker controls.
-- Select Vanguard, click Fire, then click Klaw Boss. The history shows the roll. Choose Move and click a clear point toward B. Each model gets one move and one attack in either order. The two roster dots show remaining actions. End Turn passes control.
+- Select Vanguard, click Fire, then hover or click Klaw Boss. The target line previews dice, hit threshold, modifiers, expected damage and splash hits; impacts pop floating damage numbers and the history shows the roll. Choose Move and click a clear point toward B. Each model gets one move and one attack in either order. The two roster dots show remaining actions. End Turn passes control.
+- Hotkeys: **Tab / Shift+Tab** or **1–5** select friendly units, **M** Move, **A** Fire, **B** Blast, **E** End turn, **G** hex grid, **F** inspect miniature, **H** reset camera, **Esc** cancel order.
 - The question mark explains victory and splash damage. Click the scroll to review the last 30 actions. The circular arrow offers a confirmed restart.
 
 ## Rules and scope
@@ -163,5 +170,9 @@ The following licence descriptions come from the supplied archives. Keep credits
 - [karskin • Ork big trakkk](https://www.thingiverse.com/thing:5394430) and [Scrapt Tank](https://www.thingiverse.com/thing:4973645), Creative Commons Attribution NonCommercial.
 
 Both Classic Orks were voxel remeshed, simplified, scaled, smoothed and converted to GLB. The original GLBs receive procedural colours and display bases at runtime. Rebuild via Blender 5.2 in background factory mode with --python tools/convert.py from this folder with the archives in source-assets/print-archives. Fonts are Barlow, Barlow Condensed and IBM Plex Mono. Icons are from Lucide.
+
+## License
+
+The original source code, build scripts, and documentation are released under the [MIT License](LICENSE). Third-party assets included in the repository—miniature models (`public/miniatures/`, `public/*.glb`, including CC BY, CC BY-SA, and CC BY-NC adaptations), sound effects and field radio audio (`effects/`), and music (`music/`)—are **not** covered by the MIT License and retain their respective licenses and restrictions. See [ASSETS.md](ASSETS.md), [public/miniatures/CREDITS.txt](public/miniatures/CREDITS.txt), and [effects/SOURCES.md](effects/SOURCES.md) before redistributing.
 
 
